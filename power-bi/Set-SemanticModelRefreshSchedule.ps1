@@ -17,10 +17,17 @@ an error that lists the failed models.
 Outputs one row per model with its name, ID and result. Use -WhatIf to
 see which models would be changed, without changing anything.
 
-Requires the MicrosoftPowerBIMgmt.Profile module:
-    Install-Module MicrosoftPowerBIMgmt.Profile -Scope CurrentUser
+Requires PowerShell 7 and version 1.3.84 or later of the
+MicrosoftPowerBIMgmt.Profile module:
+    Install-Module MicrosoftPowerBIMgmt.Profile -Scope CurrentUser -Force
+Older versions of the module can no longer sign in, and in Windows
+PowerShell 5.1 sign-in fails with a 'window_handle_required' error.
+
 You're asked to sign in once per PowerShell session. You need permission
-to change the semantic models in the workspace.
+to change the semantic models in the workspace. If an update fails with
+403 Forbidden, ask the model's owner to run the script for it,
+rather than taking the model over: taking over can require entering
+its data source credentials again.
 
 .PARAMETER WorkspaceId
 The ID of the Power BI workspace: the GUID after /groups/ in the
@@ -67,7 +74,8 @@ models would be updated, without changing anything.
 .OUTPUTS
 PSCustomObject with Name, Id and Status for each semantic model.
 #>
-#Requires -Version 5.1
+# PowerShell 7: in Windows PowerShell 5.1 the Power BI sign-in fails (window_handle_required).
+#Requires -Version 7
 
 [CmdletBinding(SupportsShouldProcess)]
 param(
@@ -96,8 +104,14 @@ param(
 $callerErrorAction = $ErrorActionPreference
 $ErrorActionPreference = 'Stop'
 
-if (-not (Get-Command Connect-PowerBIServiceAccount -ErrorAction SilentlyContinue)) {
-    throw 'The MicrosoftPowerBIMgmt.Profile module is not installed. Install it with: Install-Module MicrosoftPowerBIMgmt.Profile -Scope CurrentUser'
+# Versions before 1.3.84 can no longer sign in to Power BI.
+$minimumModuleVersion = [version]'1.3.84'
+$module = Get-Module -ListAvailable MicrosoftPowerBIMgmt.Profile | Sort-Object Version -Descending | Select-Object -First 1
+if (-not $module) {
+    throw 'The MicrosoftPowerBIMgmt.Profile module is not installed. Install it with: Install-Module MicrosoftPowerBIMgmt.Profile -Scope CurrentUser -Force'
+}
+if ($module.Version -lt $minimumModuleVersion) {
+    throw "MicrosoftPowerBIMgmt.Profile $($module.Version) is too old to sign in; $minimumModuleVersion or later is needed. Update it with: Install-Module MicrosoftPowerBIMgmt.Profile -Scope CurrentUser -Force, then open a new PowerShell window."
 }
 
 # Power BI expects capitalized day names; ValidateSet also accepts 'monday'.
