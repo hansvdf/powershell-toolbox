@@ -77,6 +77,22 @@ Set-DataflowRefreshSchedule.ps1 -WorkspaceId <workspace GUID> -DataflowName 'Ord
 
 The workspace GUID is the part after `/groups/` in the workspace's URL in the Power BI service. `-TimeZone` takes a Windows time zone ID; on Windows, `Get-TimeZone -ListAvailable` lists them.
 
+`-SemanticModelName` and `-DataflowName` take one or more names, and every name gets the same schedule. Separate a few names with commas, as above. For a longer list, put the names in a variable first, one per line (no commas needed inside `@( )`), or keep them in a text file and read it with `Get-Content`:
+
+```powershell
+$dataflows = @(
+    'Data Flow - Customers'
+    'Data Flow - Orders'
+    'Data Flow - Invoices'
+)
+Set-DataflowRefreshSchedule.ps1 -WorkspaceId <workspace GUID> -DataflowName $dataflows -Time '02:00' -TimeZone 'US Mountain Standard Time'
+
+$models = Get-Content .\models.txt   # one name per line
+Set-SemanticModelRefreshSchedule.ps1 -WorkspaceId <workspace GUID> -SemanticModelName $models -Time '06:00' -TimeZone 'US Mountain Standard Time' -WhatIf
+```
+
+All names are checked before anything changes. If one update fails, the others still go ahead, and the table shows the result per name.
+
 ### setup
 
 | Script | Description |

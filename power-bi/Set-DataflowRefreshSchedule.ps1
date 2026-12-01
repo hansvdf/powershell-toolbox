@@ -36,7 +36,9 @@ workspace's URL in the Power BI service.
 
 .PARAMETER DataflowName
 The names of the dataflows to update, exactly as shown in the workspace.
-Not case-sensitive.
+Not case-sensitive. Pass several names separated by commas, or as a
+variable holding a list, for example read from a text file with
+Get-Content (see the examples). Every name gets the same schedule.
 
 .PARAMETER Time
 The times of day to refresh, as HH:mm on the hour or half hour (e.g.
@@ -70,6 +72,24 @@ Refreshes the Orders dataflow on weekdays at 05:00 Brussels time.
 PS> .\Set-DataflowRefreshSchedule.ps1 -WorkspaceId 11111111-2222-3333-4444-555555555555 -DataflowName 'Customers' -Time '02:00' -TimeZone 'UTC' -WhatIf
 
 Shows which dataflows would be updated, without changing anything.
+
+.EXAMPLE
+PS> $dataflows = @(
+    'Data Flow - Customers'
+    'Data Flow - Orders'
+    'Data Flow - Invoices'
+)
+PS> .\Set-DataflowRefreshSchedule.ps1 -WorkspaceId 11111111-2222-3333-4444-555555555555 -DataflowName $dataflows -Time '02:00' -TimeZone 'US Mountain Standard Time'
+
+Puts a longer list of dataflows in a variable first, one name per line.
+Within @( ) no commas are needed between the lines.
+
+.EXAMPLE
+PS> $dataflows = Get-Content .\dataflows.txt
+PS> .\Set-DataflowRefreshSchedule.ps1 -WorkspaceId 11111111-2222-3333-4444-555555555555 -DataflowName $dataflows -Time '02:00' -TimeZone 'UTC' -WhatIf
+
+Reads the dataflow names from a text file (one per line) and shows which
+dataflows would be updated, without changing anything.
 
 .OUTPUTS
 PSCustomObject with Name, Id and Status for each dataflow.

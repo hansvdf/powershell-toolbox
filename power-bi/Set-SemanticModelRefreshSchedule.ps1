@@ -35,7 +35,9 @@ workspace's URL in the Power BI service.
 
 .PARAMETER SemanticModelName
 The names of the semantic models to update, exactly as shown in the
-workspace. Not case-sensitive.
+workspace. Not case-sensitive. Pass several names separated by commas, or
+as a variable holding a list, for example read from a text file with
+Get-Content (see the examples). Every name gets the same schedule.
 
 .PARAMETER Time
 The times of day to refresh, as HH:mm on the hour or half hour (e.g.
@@ -63,6 +65,17 @@ Refreshes the Sales and Finance models every day at 06:00 Arizona time.
 PS> .\Set-SemanticModelRefreshSchedule.ps1 -WorkspaceId 11111111-2222-3333-4444-555555555555 -SemanticModelName 'Sales' -Time '07:00', '13:00' -TimeZone 'W. Europe Standard Time' -Day Monday, Tuesday, Wednesday, Thursday, Friday
 
 Refreshes the Sales model on weekdays at 07:00 and 13:00 Brussels time.
+
+.EXAMPLE
+PS> $models = @(
+    'Semantic model - Sales'
+    'Semantic model - Finance'
+    'Semantic model - Inventory'
+)
+PS> .\Set-SemanticModelRefreshSchedule.ps1 -WorkspaceId 11111111-2222-3333-4444-555555555555 -SemanticModelName $models -Time '06:00' -TimeZone 'US Mountain Standard Time'
+
+Puts a longer list of models in a variable first, one name per line.
+Within @( ) no commas are needed between the lines.
 
 .EXAMPLE
 PS> $models = Get-Content .\models.txt
