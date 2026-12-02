@@ -75,7 +75,7 @@ Set-SemanticModelRefreshSchedule.ps1 -WorkspaceId <workspace GUID> -SemanticMode
 Set-DataflowRefreshSchedule.ps1 -WorkspaceId <workspace GUID> -DataflowName 'Orders' -Time '02:00', '14:00' -TimeZone 'UTC' -Day Monday, Wednesday, Friday -WhatIf
 ```
 
-The workspace GUID is the part after `/groups/` in the workspace's URL in the Power BI service. `-TimeZone` takes a Windows time zone ID; on Windows, `Get-TimeZone -ListAvailable` lists them.
+The workspace GUID is the part after `/groups/` in the workspace's URL in the Power BI service. `-TimeZone` takes a Windows time zone ID; on Windows, `Get-TimeZone -ListAvailable` lists them. You don't have to type the ID out: after `-TimeZone`, type part of an ID or city (e.g. `Brussels`) and press Tab, or press Ctrl+Space to see all IDs. On Windows you can also leave `-TimeZone` out and pick one from a list.
 
 `-SemanticModelName` and `-DataflowName` take one or more names, and every name gets the same schedule. Separate a few names with commas, as above. For a longer list, put the names in a variable first, one per line (no commas needed inside `@( )`), or keep them in a text file and read it with `Get-Content`:
 

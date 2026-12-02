@@ -46,7 +46,12 @@ The times of day to refresh, as HH:mm on the hour or half hour (e.g.
 .PARAMETER TimeZone
 The time zone of -Time, as a Windows time zone ID, e.g. 'UTC', 'W. Europe
 Standard Time' or 'US Mountain Standard Time' (Arizona, no daylight saving
-time). On Windows, Get-TimeZone -ListAvailable lists all IDs.
+time). Not case-sensitive.
+
+You don't have to type the ID: after -TimeZone, press Ctrl+Space to see
+all IDs, or type part of an ID or city (e.g. Brussels) and press Tab to
+go through the matches. On Windows you can also leave -TimeZone out, and
+a window lists all time zones to choose from.
 
 .PARAMETER Day
 The days of the week to refresh. Defaults to every day.
@@ -65,6 +70,12 @@ Refreshes the Sales and Finance models every day at 06:00 Arizona time.
 PS> .\Set-SemanticModelRefreshSchedule.ps1 -WorkspaceId 11111111-2222-3333-4444-555555555555 -SemanticModelName 'Sales' -Time '07:00', '13:00' -TimeZone 'W. Europe Standard Time' -Day Monday, Tuesday, Wednesday, Thursday, Friday
 
 Refreshes the Sales model on weekdays at 07:00 and 13:00 Brussels time.
+
+.EXAMPLE
+PS> .\Set-SemanticModelRefreshSchedule.ps1 -WorkspaceId 11111111-2222-3333-4444-555555555555 -SemanticModelName 'Sales' -Time '06:00'
+
+Without -TimeZone, a window lists all time zones (Windows only). Select
+one and click OK; Cancel stops the script without changing anything.
 
 .EXAMPLE
 PS> $models = @(
@@ -104,8 +115,25 @@ param(
     [ValidatePattern('^([01]\d|2[0-3]):(00|30)$')]
     [string[]]$Time,
 
-    [Parameter(Mandatory)]
     [ValidateNotNullOrEmpty()]
+    [ArgumentCompleter({
+        param($commandName, $parameterName, $wordToComplete)
+        # Offer the Windows time zone IDs (the ones Power BI accepts) whose ID or
+        # display name contains what was typed, so 'Brussels' finds 'Romance
+        # Standard Time'. Ordered by UTC offset, with the display name as tooltip.
+        $typed = $wordToComplete.Trim('''', '"')
+        $seen = [System.Collections.Generic.HashSet[string]]::new()
+        foreach ($tz in [TimeZoneInfo]::GetSystemTimeZones()) {
+            $id = $null
+            if ($IsWindows) { $id = $tz.Id }
+            elseif (-not [TimeZoneInfo]::TryConvertIanaIdToWindowsId($tz.Id, [ref]$id)) { continue }
+            $isMatch = $id.IndexOf($typed, [StringComparison]::OrdinalIgnoreCase) -ge 0 -or
+                $tz.DisplayName.IndexOf($typed, [StringComparison]::OrdinalIgnoreCase) -ge 0
+            if ($isMatch -and $seen.Add($id)) {
+                [System.Management.Automation.CompletionResult]::new("'$id'", $id, 'ParameterValue', $tz.DisplayName)
+            }
+        }
+    })]
     [string]$TimeZone,
 
     [ValidateSet('Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday')]
@@ -127,6 +155,33 @@ if ($module.Version -lt $minimumModuleVersion) {
     throw "MicrosoftPowerBIMgmt.Profile $($module.Version) is too old to sign in; $minimumModuleVersion or later is needed. Update it with: Install-Module MicrosoftPowerBIMgmt.Profile -Scope CurrentUser -Force, then open a new PowerShell window."
 }
 
+# Power BI only accepts Windows time zone IDs. On other systems .NET lists IANA
+# IDs ('Europe/Brussels'), so those are converted.
+$timeZones = @(foreach ($tz in [TimeZoneInfo]::GetSystemTimeZones()) {
+    $id = $null
+    if ($IsWindows) { $id = $tz.Id }
+    elseif (-not [TimeZoneInfo]::TryConvertIanaIdToWindowsId($tz.Id, [ref]$id)) { continue }
+    [pscustomobject]@{ Id = $id; DisplayName = $tz.DisplayName }
+})
+
+if (-not $TimeZone) {
+    if (-not $IsWindows) {
+        throw 'Pass -TimeZone with a Windows time zone ID, e.g. ''UTC''. After -TimeZone, press Ctrl+Space to see all IDs.'
+    }
+    $picked = $timeZones | Out-GridView -Title 'Choose the time zone of the refresh times' -OutputMode Single
+    if (-not $picked) { throw 'No time zone chosen. Nothing was changed.' }
+    $TimeZone = $picked.Id
+}
+else {
+    # -eq is not case-sensitive; use the exact spelling, which Power BI may need
+    # and which the check after each update compares against.
+    $match = @($timeZones | Where-Object Id -eq $TimeZone | Select-Object -First 1)
+    if (-not $match) {
+        throw "'$TimeZone' is not a Windows time zone ID. After -TimeZone, press Ctrl+Space to see all IDs, or leave -TimeZone out to choose from a list."
+    }
+    $TimeZone = $match[0].Id
+}
+
 # Power BI expects capitalized day names; ValidateSet also accepts 'monday'.
 $days = @($Day | ForEach-Object { $_.Substring(0, 1).ToUpper() + $_.Substring(1).ToLower() } | Select-Object -Unique)
 $times = @($Time | Sort-Object -Unique)
@@ -141,12 +196,17 @@ $schedule = @{
 }
 $body = @{ value = $schedule } | ConvertTo-Json -Depth 4
 
+# The Power BI cmdlets pass MSAL's sign-in log messages on as warnings. They're
+# noise, so -WarningAction SilentlyContinue hides them on every Power BI call;
+# this script's own warnings about failed models still show.
+$quiet = @{ WarningAction = 'SilentlyContinue' }
+
 # Reuse an existing sign-in in this session; only ask to sign in when needed.
-try { Get-PowerBIAccessToken | Out-Null }
-catch { Connect-PowerBIServiceAccount | Out-Null }
+try { Get-PowerBIAccessToken @quiet | Out-Null }
+catch { Connect-PowerBIServiceAccount @quiet | Out-Null }
 
 $datasetsUrl = "groups/$WorkspaceId/datasets"
-$datasets = @((Invoke-PowerBIRestMethod -Url $datasetsUrl -Method Get | ConvertFrom-Json).value)
+$datasets = @((Invoke-PowerBIRestMethod -Url $datasetsUrl -Method Get @quiet | ConvertFrom-Json).value)
 
 # Resolve every name before changing anything, so a typo doesn't leave a half-done job.
 $selectedModels = foreach ($name in ($SemanticModelName | Select-Object -Unique)) {
@@ -164,10 +224,10 @@ foreach ($model in ($selectedModels | Sort-Object id -Unique | Sort-Object name)
 
     $url = "$datasetsUrl/$($model.id)/refreshSchedule"
     try {
-        Invoke-PowerBIRestMethod -Url $url -Method Patch -Body $body -ContentType 'application/json' | Out-Null
+        Invoke-PowerBIRestMethod -Url $url -Method Patch -Body $body -ContentType 'application/json' @quiet | Out-Null
 
         # Read the schedule back to check that Power BI saved what was requested.
-        $actual = Invoke-PowerBIRestMethod -Url $url -Method Get | ConvertFrom-Json
+        $actual = Invoke-PowerBIRestMethod -Url $url -Method Get @quiet | ConvertFrom-Json
         $differences = @(
             if (-not $actual.enabled) { 'not enabled' }
             if ($actual.localTimeZoneId -ne $TimeZone) { "time zone is '$($actual.localTimeZoneId)'" }
