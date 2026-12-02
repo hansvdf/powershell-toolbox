@@ -50,17 +50,48 @@ Get-Help .\files\Compare-Folders.ps1 -Full
 
 | Script | Description |
 | --- | --- |
-| [`Scan-PBIXReports.ps1`](power-bi/Scan-PBIXReports.ps1) | Shows, for each PBIX file in a folder, which published Power BI workspace, report and semantic model it belongs to, looked up by ID through the Power BI REST API. Use `-Recurse` to include subfolders, `-CsvPath` to export the results and `-PassThru` to output objects instead of a table. Use `-Offline` to only show the IDs from the PBIX files, without signing in. |
+| [`Get-PbixReportInfo.ps1`](power-bi/Get-PbixReportInfo.ps1) | Shows, for each PBIX file in a folder, which published Power BI workspace, report and semantic model it belongs to, looked up by ID through the Power BI REST API. Use `-Recurse` to include subfolders, `-CsvPath` to export the results and `-PassThru` to output objects instead of a table. Use `-Offline` to only show the IDs from the PBIX files, without signing in. |
 
 Requires the [Azure CLI](https://learn.microsoft.com/cli/azure/install-azure-cli), unless you use `-Offline`. Sign in once before running the script:
 
 ```powershell
 az login --allow-no-subscriptions
-Scan-PBIXReports.ps1 -FolderPath C:\Reports -Recurse
-Scan-PBIXReports.ps1 -FolderPath C:\Reports -PassThru | Where-Object Status -ne 'OK'   # only files with problems
+Get-PbixReportInfo.ps1 -FolderPath C:\Reports -Recurse
+Get-PbixReportInfo.ps1 -FolderPath C:\Reports -PassThru | Where-Object Status -ne 'OK'   # only files with problems
 ```
 
 The Status column shows `OK` or what went wrong, for example a file that was never published or a report you don't have access to.
+
+| Script | Description |
+| --- | --- |
+| [`Set-SemanticModelRefreshSchedule.ps1`](power-bi/Set-SemanticModelRefreshSchedule.ps1) | Gives one or more semantic models in a workspace the same scheduled refresh: days, times and time zone. Reads each schedule back to check it was saved. Supports `-WhatIf`. |
+| [`Set-DataflowRefreshSchedule.ps1`](power-bi/Set-DataflowRefreshSchedule.ps1) | The same for dataflows. The Power BI API can't read a dataflow's schedule back, so the result isn't verified. |
+
+These two require **PowerShell 7** (sign-in fails in Windows PowerShell 5.1) and version **1.3.84 or later** of the `MicrosoftPowerBIMgmt.Profile` module, and ask you to sign in once per PowerShell session. The models or dataflows are looked up by name; if a name matches none or more than one, nothing is changed.
+
+```powershell
+Install-Module MicrosoftPowerBIMgmt.Profile -Scope CurrentUser -Force   # install or update, once
+Set-SemanticModelRefreshSchedule.ps1 -WorkspaceId <workspace GUID> -SemanticModelName 'Sales', 'Finance' -Time '06:00' -TimeZone 'US Mountain Standard Time'
+Set-DataflowRefreshSchedule.ps1 -WorkspaceId <workspace GUID> -DataflowName 'Orders' -Time '02:00', '14:00' -TimeZone 'UTC' -Day Monday, Wednesday, Friday -WhatIf
+```
+
+The workspace GUID is the part after `/groups/` in the workspace's URL in the Power BI service. `-TimeZone` takes a Windows time zone ID; on Windows, `Get-TimeZone -ListAvailable` lists them. You don't have to type the ID out: after `-TimeZone`, type part of an ID or city (e.g. `Brussels`) and press Tab, or press Ctrl+Space to see all IDs. On Windows you can also leave `-TimeZone` out and pick one from a list.
+
+`-SemanticModelName` and `-DataflowName` take one or more names, and every name gets the same schedule. Separate a few names with commas, as above. For a longer list, put the names in a variable first, one per line (no commas needed inside `@( )`), or keep them in a text file and read it with `Get-Content`:
+
+```powershell
+$dataflows = @(
+    'Data Flow - Customers'
+    'Data Flow - Orders'
+    'Data Flow - Invoices'
+)
+Set-DataflowRefreshSchedule.ps1 -WorkspaceId <workspace GUID> -DataflowName $dataflows -Time '02:00' -TimeZone 'US Mountain Standard Time'
+
+$models = Get-Content .\models.txt   # one name per line
+Set-SemanticModelRefreshSchedule.ps1 -WorkspaceId <workspace GUID> -SemanticModelName $models -Time '06:00' -TimeZone 'US Mountain Standard Time' -WhatIf
+```
+
+All names are checked before anything changes. If one update fails, the others still go ahead, and the table shows the result per name.
 
 ### setup
 

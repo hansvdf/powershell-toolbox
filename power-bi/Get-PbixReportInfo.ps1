@@ -31,16 +31,16 @@
     workspace, report and semantic model IDs instead of their names.
 
 .EXAMPLE
-    .\Scan-PBIXReports.ps1 -FolderPath C:\Reports -Recurse
+    .\Get-PbixReportInfo.ps1 -FolderPath C:\Reports -Recurse
 
 .EXAMPLE
-    .\Scan-PBIXReports.ps1 -FolderPath C:\Reports -CsvPath .\pbix-scan.csv
+    .\Get-PbixReportInfo.ps1 -FolderPath C:\Reports -CsvPath .\pbix-scan.csv
 
 .EXAMPLE
-    .\Scan-PBIXReports.ps1 -FolderPath C:\Reports -PassThru | Where-Object Status -ne 'OK'
+    .\Get-PbixReportInfo.ps1 -FolderPath C:\Reports -PassThru | Where-Object Status -ne 'OK'
 
 .EXAMPLE
-    .\Scan-PBIXReports.ps1 -FolderPath C:\Reports -Offline
+    .\Get-PbixReportInfo.ps1 -FolderPath C:\Reports -Offline
 
 .OUTPUTS
     A formatted table by default; PSCustomObject per PBIX file with -PassThru.
